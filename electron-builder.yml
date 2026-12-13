@@ -1,0 +1,64 @@
+appId: com.wmx43code.orderworkbench
+productName: Order Workbench
+copyright: Copyright © 2026 wmx43-code
+directories:
+  app: .
+  output: dist
+  buildResources: resources
+files:
+  - out/**/*
+  - package.json
+asar: true
+asarUnpack:
+  - out/main/**/*
+  - "**/node_modules/**/*"
+extraResources:
+  - from: app/skills
+    to: skills
+    filter:
+      - "**/*"
+win:
+  icon: resources/icon.png
+  executableName: Order Workbench
+  verifyUpdateCodeSignature: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: Order-Workbench-Setup-${version}-${arch}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  shortcutName: Order Workbench
+  uninstallDisplayName: Order Workbench
+mac:
+  icon: resources/icon.png
+  extraResources:
+    - from: dist/personal-source
+      to: personal-source
+      filter:
+        - "**/*"
+        - ".github/scripts/mac-zip.mjs"
+  category: public.app-category.productivity
+  # Personal builds use an ad-hoc signature. This seals the bundle, without Apple notarization.
+  identity: "-"
+  forceCodeSigning: true
+  hardenedRuntime: true
+  strictVerify: true
+  notarize: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  artifactName: Order-Workbench-${version}-${arch}.${ext}
+publish:
+  provider: github
+  owner: wmx43-code
+  repo: order-assistant
+  releaseType: release

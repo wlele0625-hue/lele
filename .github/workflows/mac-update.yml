@@ -1,0 +1,65 @@
+name: Build optional Mac disk images
+
+# Reuse the release ZIPs so the optional DMGs contain the same signed application.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing ad-hoc signed release tag (e.g. v1.2.20)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Create disk images from verified Mac releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir dist
+          for arch in arm64 x64; do
+            base="Order-Workbench-${TAG#v}-$arch"
+            gh release download "$TAG" --pattern "$base.zip"
+            ditto -xk "$base.zip" "$arch"
+            app="$arch/Order Workbench.app"
+            test -s "$app/Contents/_CodeSignature/CodeResources"
+            codesign --verify --deep --strict "$app"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = com.wmx43code.orderworkbench
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${TAG#v}"
+            ln -s /Applications "$arch/Applications"
+            hdiutil create -srcfolder "$arch" -volname "Order Workbench" -format UDZO "dist/$base.dmg"
+            hdiutil verify "dist/$base.dmg"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-disk-images
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-disk-images
+      - name: Attach both disk images without replacing auto-update files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          files=("Order-Workbench-${TAG#v}-arm64.dmg" "Order-Workbench-${TAG#v}-x64.dmg")
+          test -s "${files[0]}" && test -s "${files[1]}" || exit 1
+          gh release upload "$TAG" "${files[@]}"
